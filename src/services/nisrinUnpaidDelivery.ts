@@ -1,4 +1,3 @@
-import { getOrderCsrfToken } from './nisrinAdminApi'
 /** 
  * Development-only persistence of delivery details against an existing
  * unpaid inventory reservation. No order acceptance or payment is possible.
@@ -124,6 +123,7 @@ export async function saveUnpaidDelivery(
   }
   const normalized = validateUnpaidDelivery(details)
   const apiBase = (import.meta.env.VITE_NISRIN_API_URL || 'https://api.nisrin.no').replace(/\/+$/, '')
+  const { getOrderCsrfToken } = await import('./nisrinAdminApi')
   const csrfToken = await getOrderCsrfToken(signal)
   const response = await fetch(apiBase + '/order-drafts/delivery', {
     method: 'POST',
