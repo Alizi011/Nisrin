@@ -1,3 +1,4 @@
+import { getOrderCsrfToken } from './nisrinAdminApi'
 import type { CartItem } from '@/store/ShopContext'
 import type { Product } from '@/data/products'
 
@@ -85,11 +86,12 @@ export async function createUnpaidDraft(
     throw new Error('Ordreutkast er ikke aktivert.')
   }
   const apiBase = (import.meta.env.VITE_NISRIN_API_URL || 'https://api.nisrin.no').replace(/\/+$/, '')
+  const csrfToken = await getOrderCsrfToken(signal)
   const response = await fetch(`${apiBase}/order-drafts`, {
     method: 'POST',
     credentials: 'include',
     cache: 'no-store',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrfToken },
     body: JSON.stringify({ email: normalizedEmail, items: lines, requestKey }),
     signal,
   })
@@ -133,11 +135,12 @@ export async function cancelUnpaidDraft(
     throw new Error('Kansellering av testreservasjoner er ikke aktivert.')
   }
   const apiBase = (import.meta.env.VITE_NISRIN_API_URL || 'https://api.nisrin.no').replace(/\/+$/, '')
+  const csrfToken = await getOrderCsrfToken(signal)
   const response = await fetch(apiBase + '/order-drafts/cancel', {
     method: 'POST',
     credentials: 'include',
     cache: 'no-store',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrfToken },
     body: JSON.stringify({ email: normalizedEmail, requestKey }),
     signal,
   })
