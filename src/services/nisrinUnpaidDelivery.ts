@@ -123,11 +123,13 @@ export async function saveUnpaidDelivery(
   }
   const normalized = validateUnpaidDelivery(details)
   const apiBase = (import.meta.env.VITE_NISRIN_API_URL || 'https://api.nisrin.no').replace(/\/+$/, '')
+  const { getOrderCsrfToken } = await import('./nisrinAdminApi')
+  const csrfToken = await getOrderCsrfToken(signal)
   const response = await fetch(apiBase + '/order-drafts/delivery', {
     method: 'POST',
     credentials: 'include',
     cache: 'no-store',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrfToken },
     body: JSON.stringify({
       requestKey,
       email: normalizedEmail,

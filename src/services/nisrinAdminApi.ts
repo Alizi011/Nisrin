@@ -71,6 +71,15 @@ async function request<T>(
   }
 }
 
+/** Retrieve the current session token for order preview requests, never cache it. */
+export async function getOrderCsrfToken(signal?: AbortSignal): Promise<string> {
+  const result = await request<{ csrfToken: string }>('/auth/csrf', { signal })
+  if (typeof result.csrfToken !== 'string' || !/^[a-f0-9]{64}$/.test(result.csrfToken)) {
+    throw new NisrinApiError('Ugyldig sikkerhetstoken fra NISRIN.', 502)
+  }
+  return result.csrfToken
+}
+
 export async function getSession(): Promise<NisrinUser | null> {
   try {
     const result = await request<{ user: NisrinUser | null }>('/auth/me')
