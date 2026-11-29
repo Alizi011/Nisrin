@@ -23,3 +23,18 @@ test('product browsing remains public, unauthenticated and read-only', () => {
   assert.match(source, /credentials: 'omit'/)
   assert.match(source, /method: 'GET'/)
 })
+
+test('each preview operation fetches a session CSRF token before its POST', () => {
+  for (const path of endpoints) {
+    const source = readFileSync(new URL('../src/services/' + path, import.meta.url), 'utf8')
+    const posts = source.split("const response = await fetch(")
+    assert.equal(posts.length - 1, path === 'nisrinCheckoutDraft.ts' ? 2 : 1)
+    for (let i = 1; i < posts.length; i++) {
+      assert.match(posts[i - 1], /const csrfToken = await getOrderCsrfToken\(signal\)\s*$/)
+      assert.match(posts[i], /'X-CSRF-Token': csrfToken/)
+    }
+  }
+  const client = readFileSync(new URL('../src/services/nisrinAdminApi.ts', import.meta.url), 'utf8')
+  assert.match(client, /getOrderCsrfToken\(signal\?: AbortSignal\)/)
+  assert.match(client, /request<\{ csrfToken: string \}>\('\/auth\/csrf', \{ signal \}\)/)
+})
