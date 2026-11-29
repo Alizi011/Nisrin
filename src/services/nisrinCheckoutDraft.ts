@@ -1,4 +1,3 @@
-import { getOrderCsrfToken } from './nisrinAdminApi'
 import type { CartItem } from '@/store/ShopContext'
 import type { Product } from '@/data/products'
 
@@ -86,6 +85,7 @@ export async function createUnpaidDraft(
     throw new Error('Ordreutkast er ikke aktivert.')
   }
   const apiBase = (import.meta.env.VITE_NISRIN_API_URL || 'https://api.nisrin.no').replace(/\/+$/, '')
+  const { getOrderCsrfToken } = await import('./nisrinAdminApi')
   const csrfToken = await getOrderCsrfToken(signal)
   const response = await fetch(`${apiBase}/order-drafts`, {
     method: 'POST',
@@ -135,6 +135,7 @@ export async function cancelUnpaidDraft(
     throw new Error('Kansellering av testreservasjoner er ikke aktivert.')
   }
   const apiBase = (import.meta.env.VITE_NISRIN_API_URL || 'https://api.nisrin.no').replace(/\/+$/, '')
+  const { getOrderCsrfToken } = await import('./nisrinAdminApi')
   const csrfToken = await getOrderCsrfToken(signal)
   const response = await fetch(apiBase + '/order-drafts/cancel', {
     method: 'POST',
