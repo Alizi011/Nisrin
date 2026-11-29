@@ -1,3 +1,4 @@
+import { getOrderCsrfToken } from './nisrinAdminApi'
 /**
  * Shipping quote for an existing, server-priced UNPAID draft.
  * This is a development-only preview, not a payable or confirmed order.
@@ -86,11 +87,12 @@ export async function fetchShippingQuote(
   }
 
   const apiBase = (import.meta.env.VITE_NISRIN_API_URL || 'https://api.nisrin.no').replace(/\/+$/, '')
+  const csrfToken = await getOrderCsrfToken(signal)
   const response = await fetch(apiBase + '/shipping/quote', {
     method: 'POST',
     credentials: 'include',
     cache: 'no-store',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrfToken },
     body: JSON.stringify({
       email: normalizedEmail,
       requestKey,
