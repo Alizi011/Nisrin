@@ -1,4 +1,5 @@
 import { parseAdminOrderDrafts, type NisrinOrderDraftPage } from '@/services/nisrinOrderDrafts'
+import { isDraftVariantInput, isDraftVariantReceipt, type DraftVariantInput } from '@/services/nisrinDraftVariant'
 import { isDraftImageAcceptable, isPrivateMediaPath } from '@/services/nisrinImagePolicy'
 
 const API_BASE = (import.meta.env.VITE_NISRIN_API_URL || 'https://api.nisrin.no').replace(/\/$/, '')
@@ -178,6 +179,31 @@ export type NisrinProductDraftInput = {
   ingredients: string
   usage: string
   variants: Array<{ sku: string; priceOre: number }>
+}
+
+/** Add a new inactive variant; an older API must fail instead of silently ignoring it. */
+export async function addDraftVariant(id: number, input: DraftVariantInput): Promise<void> {
+  if (!Number.isSafeInteger(id) || id < 1 || !isDraftVariantInput(input)) {
+    throw new NisrinApiError('Oppgi gyldig SKU, variantnavn og pris i øre.', 422)
+  }
+  const csrfToken = await getOrderCsrfToken()
+  const normalized = { sku: input.sku, label: input.label.trim(), priceOre: input.priceOre }
+  let result: unknown
+  try {
+    result = await request<unknown>(`/admin/products/${id}/variants`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      body: JSON.stringify(normalized),
+    })
+  } catch (error) {
+    if (error instanceof NisrinApiError && error.status === 409) {
+      throw new NisrinApiError('SKU eller variantnavn finnes allerede, eller produktet kan ikke redigeres. Oppdater produktlisten.', 409)
+    }
+    throw error
+  }
+  if (!isDraftVariantReceipt(result, id, normalized)) {
+    throw new NisrinApiError('Serveren bekreftet ikke lagring av den inaktive varianten.', 502)
+  }
 }
 
 /** Save an unpublished draft only. Server enforces role, CSRF, status and SKU list. */
