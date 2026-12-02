@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import AdminAddDraftVariant from '@/pages/AdminAddDraftVariant'
 import AdminCreateProductDraft from '@/pages/AdminCreateProductDraft'
 import {
   getAdminProducts, updateDraftProduct, uploadDraftProductImage, type NisrinAdminProduct,
@@ -212,6 +213,10 @@ export default function AdminProductsPanel() {
                     ))}
                   </ul>
                 ) : <span className="text-[#6d6255]">Ingen varianter</span>}
+                {editingId === null && product.status === 'draft' && product.complianceStatus !== 'approved' &&
+                  product.variants.length < 50 && (
+                    <AdminAddDraftVariant productId={product.id} onCreated={async () => setProducts(await getAdminProducts())} />
+                )}
               </td>
             </tr>
           ))}
@@ -271,7 +276,7 @@ export default function AdminProductsPanel() {
                 </span>
               </label>
             ))}
-            <p className="text-xs text-[#6d6255]">159,00 kr = 15900 øre. SKU og antall varianter kan ikke endres her. Utkast uten varianter kan få tekst oppdatert.</p>
+            <p className="text-xs text-[#6d6255]">159,00 kr = 15900 øre. Eksisterende SKU-er kan ikke endres. Nye varianter legges til i produktlisten. Utkast uten varianter kan få tekst oppdatert.</p>
           </fieldset>
           <div className="flex flex-wrap gap-3">
             <button type="submit" disabled={saving}
