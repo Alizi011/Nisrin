@@ -6,6 +6,7 @@ import type { UnpaidDraft } from '@/services/nisrinCheckoutDraft'
 import { fetchShippingQuote } from '@/services/nisrinShippingQuote'
 import type { ShippingQuote } from '@/services/nisrinShippingQuote'
 import UnpaidDeliveryDevForm from '@/components/UnpaidDeliveryDevForm'
+import LedgerCartQuote from '@/components/LedgerCartQuote'
 
 /**
  * A development-only integration preview. An unpaid inventory reservation is
@@ -27,7 +28,9 @@ export default function CheckoutModal() {
   const [deliveryPending, setDeliveryPending] = useState(false)
   const [activeRequestKey, setActiveRequestKey] = useState<string | null>(null)
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null)
-  const previewEnabled = import.meta.env.DEV && import.meta.env.VITE_NISRIN_ENABLE_DRAFT_CHECKOUT === 'true'
+  const quotePreviewEnabled = import.meta.env.DEV && import.meta.env.VITE_NISRIN_ENABLE_DRAFT_CHECKOUT === 'true'
+  // The old mirror reservation flow is for isolated legacy tests only.
+  const previewEnabled = quotePreviewEnabled && import.meta.env.VITE_NISRIN_ENABLE_LEGACY_DRAFT_TEST === 'true'
 
   if (!checkoutOpen) return null
 
@@ -134,6 +137,9 @@ export default function CheckoutModal() {
             </div>
           </div>
 
+          {quotePreviewEnabled && !previewEnabled && !draft && (
+            <LedgerCartQuote key={JSON.stringify([cart, subtotal])} cart={cart} products={products} />
+          )}
           {previewEnabled && !draft && (
             <div className="mt-6 border border-ink/20 p-5">
               <p className="font-semibold">Utviklertest: reserver et ubetalt ordreutkast</p>
