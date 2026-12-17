@@ -1,3 +1,4 @@
+import AdminCatalogReview from '@/pages/AdminCatalogReview'
 import { useEffect, useState, type FormEvent } from 'react'
 import AdminAddDraftVariant from '@/pages/AdminAddDraftVariant'
 import AdminCreateProductDraft from '@/pages/AdminCreateProductDraft'
@@ -165,6 +166,7 @@ export default function AdminProductsPanel() {
               <td className="p-3">
                 <div className="font-semibold">{product.name}</div>
                 <div className="text-xs text-[#6d6255]">{product.category ?? 'Uten kategori'}</div>
+                <AdminCatalogReview key={JSON.stringify(product)} product={product} onRefresh={async () => setProducts(await getAdminProducts())} />
                 {product.status === 'draft' && product.complianceStatus !== 'approved' && (
                   <button type="button" onClick={() => edit(product)}
                     className="mt-2 rounded border border-[#786454] px-3 py-1 text-xs hover:bg-[#f5eadb]">

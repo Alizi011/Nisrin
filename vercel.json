@@ -17,5 +17,10 @@
       "source": "/admin/",
       "destination": "/index.html"
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "review/nisrin-admin-catalog-integration-20261217": false
+    }
+  }
 }
