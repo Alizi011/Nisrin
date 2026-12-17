@@ -1,3 +1,4 @@
+import { isCategoryId, parseCategories, isCategoryReceipt, parseCatalogReview, type Category, type CatalogReview } from '@/services/nisrinCatalogReview'
 import { parseAdminOrderDrafts, type NisrinOrderDraftPage } from '@/services/nisrinOrderDrafts'
 import { isDraftVariantInput, isDraftVariantReceipt, type DraftVariantInput } from '@/services/nisrinDraftVariant'
 import { isDraftImageAcceptable, isPrivateMediaPath } from '@/services/nisrinImagePolicy'
@@ -159,6 +160,7 @@ export type NisrinAdminProduct = {
   status: string
   complianceStatus: string
   category: string | null
+  categoryId?: string | null
   variants: Array<{
     sku: string
     label: string
@@ -522,4 +524,33 @@ export async function adjustInventoryLot(lot: NisrinInventoryLot, countedQuantit
     throw new NisrinApiError('Opptellingen ble ikke bekreftet. Kontroller journalen før nytt forsøk.', 502)
   }
   return result.changed
+}
+
+/** Private staff-only catalog tools; an older backend fails closed. */
+export async function getAdminCategories(): Promise<Category[]> {
+  const result = parseCategories(await request<unknown>('/admin/products/categories'))
+  if (!result) throw new NisrinApiError('Ugyldig kategoriliste fra serveren.', 502)
+  return result
+}
+export async function setAdminDraftCategory(id: number, expected: string | null, target: string | null): Promise<void> {
+  if (!Number.isSafeInteger(id) || id < 1 || (expected !== null && !isCategoryId(expected)) ||
+      (target !== null && !isCategoryId(target))) throw new NisrinApiError('Ugyldig produkt eller kategori.', 422)
+  const csrfToken = await getOrderCsrfToken()
+  const result = await request<unknown>(`/admin/products/${id}/category`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+    body: JSON.stringify({ categoryId: target, expectedCategoryId: expected }),
+  })
+  if (!isCategoryReceipt(result, id, expected, target)) {
+    throw new NisrinApiError('Serveren bekreftet ikke kategoriendringen. Hent produktlisten på nytt.', 502)
+  }
+}
+export async function getAdminCatalogReview(id: number): Promise<CatalogReview> {
+  if (!Number.isSafeInteger(id) || id < 1) throw new NisrinApiError('Ugyldig produkt-ID.', 422)
+  const csrfToken = await getOrderCsrfToken()
+  const result = parseCatalogReview(await request<unknown>(`/admin/products/${id}/review`, {
+    headers: { 'X-CSRF-Token': csrfToken },
+  }), id)
+  if (!result) throw new NisrinApiError('Serveren ga ikke en gyldig privat produktkontroll.', 502)
+  return result
 }
