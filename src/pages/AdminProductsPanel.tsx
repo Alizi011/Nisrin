@@ -1,3 +1,5 @@
+import AdminCorrectVariant from '@/pages/AdminCorrectVariant'
+import AdminPrivateProductImage from '@/pages/AdminPrivateProductImage'
 import AdminCatalogReview from '@/pages/AdminCatalogReview'
 import { useEffect, useState, type FormEvent } from 'react'
 import AdminAddDraftVariant from '@/pages/AdminAddDraftVariant'
@@ -184,6 +186,9 @@ export default function AdminProductsPanel() {
                 ) : (
                   <p className="text-xs text-[#8a5c30]">Ingen bilde registrert</p>
                 )}
+                {product.imagePath && (
+                  <AdminPrivateProductImage key={product.id + ':' + product.imagePath} productId={product.id} />
+                )}
                 {product.status === 'draft' && product.complianceStatus !== 'approved' && (
                   <form onSubmit={(event) => void uploadImage(event, product.id)}
                     className="mt-2 space-y-2">
@@ -211,6 +216,11 @@ export default function AdminProductsPanel() {
                         {' · '}{money.format(variant.priceOre / 100)}
                         {!variant.isActive && <span className="ml-2 text-[#8a5c30]">(inaktiv)</span>}
                         <div className="text-xs text-[#6d6255]">{variant.sku}</div>
+                        {editingId === null && product.status === 'draft' &&
+                          product.complianceStatus !== 'approved' && variant.isActive === false && (
+                            <AdminCorrectVariant key={JSON.stringify(variant)} productId={product.id}
+                              variant={variant} onRefresh={async () => setProducts(await getAdminProducts())} />
+                          )}
                       </li>
                     ))}
                   </ul>
