@@ -1,3 +1,4 @@
+import { validVariantCorrection, validCorrectionReceipt, privateImageType, validPrivateImage, PRIVATE_IMAGE_MAX, type VariantCorrection } from '@/services/nisrinPrivateCatalog'
 import { isCategoryId, parseCategories, isCategoryReceipt, parseCatalogReview, type Category, type CatalogReview } from '@/services/nisrinCatalogReview'
 import { parseAdminOrderDrafts, type NisrinOrderDraftPage } from '@/services/nisrinOrderDrafts'
 import { isDraftVariantInput, isDraftVariantReceipt, type DraftVariantInput } from '@/services/nisrinDraftVariant'
@@ -553,4 +554,47 @@ export async function getAdminCatalogReview(id: number): Promise<CatalogReview> 
   }), id)
   if (!result) throw new NisrinApiError('Serveren ga ikke en gyldig privat produktkontroll.', 502)
   return result
+}
+
+/** Correct the existing inactive SKU; never replace it or imply activation. */
+export async function correctDraftVariant(id: number, input: VariantCorrection): Promise<void> {
+  if (!Number.isSafeInteger(id) || id < 1 || !validVariantCorrection(input)) {
+    throw new NisrinApiError('Kontroller variantnavn og pris i øre.', 422)
+  }
+  const csrfToken = await getOrderCsrfToken()
+  const result = await request<unknown>(`/admin/products/${id}/variants`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+    body: JSON.stringify({ sku: input.sku, expectedLabel: input.expectedLabel,
+      expectedPriceOre: input.expectedPriceOre, label: input.label, priceOre: input.priceOre }),
+  })
+  if (!validCorrectionReceipt(result, id, input)) {
+    throw new NisrinApiError('Serveren bekreftet ikke variantendringen. Kontroller produktlisten.', 502)
+  }
+}
+
+/** Read private bytes through the existing staff gate, never the public media URL. */
+export async function getPrivateProductImage(id: number, signal: AbortSignal): Promise<Blob> {
+  if (!Number.isSafeInteger(id) || id < 1) throw new NisrinApiError('Ugyldig produkt-ID.', 422)
+  const csrfToken = await getOrderCsrfToken(signal)
+  const response = await fetch(`${API_BASE}/admin/products/${id}/image`, {
+    method: 'GET', credentials: 'include', cache: 'no-store', redirect: 'error', signal,
+    headers: { Accept: 'image/jpeg,image/png,image/webp', 'X-CSRF-Token': csrfToken },
+  })
+  if (response.status !== 200) {
+    await response.body?.cancel()
+    throw new NisrinApiError('Privat produktbilde er ikke tilgjengelig i denne økten.', response.status)
+  }
+  const type = response.headers.get('Content-Type')
+  const length = response.headers.get('Content-Length')
+  if (!privateImageType(type) || length === null || !/^[1-9][0-9]{0,6}$/.test(length) ||
+      Number(length) > PRIVATE_IMAGE_MAX) {
+    await response.body?.cancel()
+    throw new NisrinApiError('Ugyldig bildesvar fra serveren.', 502)
+  }
+  const blob = await response.blob()
+  if (!validPrivateImage(blob, type) || blob.size !== Number(length)) {
+    throw new NisrinApiError('Bildet kunne ikke verifiseres.', 502)
+  }
+  return blob
 }
