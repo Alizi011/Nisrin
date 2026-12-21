@@ -21,7 +21,8 @@
   "git": {
     "deploymentEnabled": {
       "review/nisrin-admin-catalog-integration-20261217": false,
-      "review/nisrin-admin-media-variant-20261218": false
+      "review/nisrin-admin-media-variant-20261218": false,
+      "review/nisrin-ledger-shipping-integration-20261221": false
     }
   }
 }
