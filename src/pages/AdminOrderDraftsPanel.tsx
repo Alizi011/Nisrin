@@ -1,3 +1,4 @@
+import AdminLedgerReservations from '@/pages/AdminLedgerReservations'
 import { useEffect, useState } from 'react'
 import { getAdminOrderDrafts } from '@/services/nisrinAdminApi'
 import type { NisrinOrderDraft } from '@/services/nisrinOrderDrafts'
@@ -19,7 +20,7 @@ function expiresAt(seconds: number): string {
  * Never presents these as placed orders or as paid. No actions modify stock.
  * This panel is mounted only after a real NISRIN staff session is verified.
  */
-export default function AdminOrderDraftsPanel() {
+function LegacyOrderDraftsPanel() {
   const [before, setBefore] = useState<number | undefined>(undefined)
   const [version, setVersion] = useState(0)
   const [drafts, setDrafts] = useState<NisrinOrderDraft[]>([])
@@ -62,7 +63,7 @@ export default function AdminOrderDraftsPanel() {
       <div className="rounded-lg border border-amber-300 bg-amber-50 p-4">
         <h4 className="font-semibold">Kun ubetalte ordreutkast – ingen gjennomførte bestillinger</h4>
         <p className="mt-2 leading-relaxed">
-          Dette viser serverlagrede utkast og midlertidige lagerreservasjoner.
+          Dette er den historiske utkastmodulen, ikke den faktiske lagerjournalen eller reelle kundeordrer.
           Ingen betaling, frakt eller ordrebekreftelse er tilgjengelig.
           Varesubtotalen er ikke en endelig kjøpesum.
         </p>
@@ -147,5 +148,21 @@ export default function AdminOrderDraftsPanel() {
         Ekte ordrebehandling og betaling krever separat sikkerhetsgodkjent integrasjon.
       </p>
     </section>
+  )
+}
+
+/** Actual ledger is primary. Retired mirror is opt-in for historical reconciliation only. */
+export default function AdminOrderDraftsPanel() {
+  const [showLegacy, setShowLegacy] = useState(false)
+  return (
+    <div className="space-y-5">
+      <AdminLedgerReservations />
+      <div className="border-t pt-4 space-y-3">
+        <button type="button" aria-expanded={showLegacy} onClick={() => setShowLegacy(v => !v)} className="rounded border px-3 py-2 text-sm">
+          {showLegacy ? 'Skjul historiske ordreutkast' : 'Vis historiske ordreutkast (gammel modul)'}
+        </button>
+        {showLegacy && <LegacyOrderDraftsPanel />}
+      </div>
+    </div>
   )
 }

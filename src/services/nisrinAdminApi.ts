@@ -1,3 +1,4 @@
+import { parseLedgerReservations, validReservationCursor, type LedgerReservationPage } from '@/services/nisrinLedgerReservations'
 import { validVariantCorrection, validCorrectionReceipt, privateImageType, validPrivateImage, PRIVATE_IMAGE_MAX, type VariantCorrection } from '@/services/nisrinPrivateCatalog'
 import { isCategoryId, parseCategories, isCategoryReceipt, parseCatalogReview, type Category, type CatalogReview } from '@/services/nisrinCatalogReview'
 import { parseAdminOrderDrafts, type NisrinOrderDraftPage } from '@/services/nisrinOrderDrafts'
@@ -597,4 +598,14 @@ export async function getPrivateProductImage(id: number, signal: AbortSignal): P
     throw new NisrinApiError('Bildet kunne ikke verifiseres.', 502)
   }
   return blob
+}
+
+/** Existing read-only staff endpoint; no mirror, mutation or payment claim. */
+export async function getLedgerReservations(afterId?: string, signal?: AbortSignal): Promise<LedgerReservationPage> {
+  if (afterId !== undefined && !validReservationCursor(afterId)) {
+    throw new NisrinApiError('Ugyldig reservasjonsmarkør.', 422)
+  }
+  const query = afterId === undefined ? '' : '?afterId=' + encodeURIComponent(afterId)
+  const result = await request<unknown>('/admin/inventory/reservations' + query, { signal, redirect: 'error' })
+  return parseLedgerReservations(result, afterId)
 }
