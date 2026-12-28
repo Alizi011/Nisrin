@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { getAdminInventory, getInventoryWarehouses, createInventoryWarehouse, receiveInventoryLot, getInventoryLots, adjustInventoryLot, NisrinApiError,
   type NisrinInventoryVariant, type NisrinWarehouse, type NisrinInventoryLot } from '@/services/nisrinAdminApi'
 
+import { minimumPhysicalCount } from '@/services/nisrinStocktake'
+
 const stockLabels: Record<NisrinInventoryVariant['stockIssue'], string> = {
   verified: 'Kontrollert i lagerjournal',
   unknown: 'Ikke registrert',
@@ -50,9 +52,11 @@ export default function AdminInventoryPanel() {
   const lotFailed = lotData?.key === lotKey && lotData.failed
   const selectedLot = currentLots.find(l => l.lotId === Number(countLotId))
   const snapshot = selectedLot?.snapshot
-  const attestationKey = lotKey + ':' + countLotId + ':' + snapshot?.movementId + ':' + physicalCount
-  const validCount = !!selectedLot && !selectedLot.expired && !!snapshot &&
-    /^(0|[1-9][0-9]*)$/.test(physicalCount) && Number(physicalCount) >= snapshot.reserved &&
+  const minimum = minimumPhysicalCount(selectedLot)
+  const firstCount = minimum !== null && snapshot === null
+  const attestationKey = lotKey + ':' + countLotId + ':' + (firstCount ? 'initial' : snapshot?.movementId) + ':' + physicalCount
+  const validCount = minimum !== null &&
+    /^(0|[1-9][0-9]*)$/.test(physicalCount) && Number(physicalCount) >= minimum &&
     Number(physicalCount) <= 1000000
 
   useEffect(() => {
@@ -189,7 +193,7 @@ export default function AdminInventoryPanel() {
       </p>
       <p className="text-[#6d6255]">
         Førstegangsmottak av et nytt fysisk vareparti registreres i lagerjournalen.
-        Eksisterende ikke-utløpte, kontrollerte partier kan korrigeres med fysisk opptelling. Lagerregistrering godkjenner
+        Eksisterende ikke-utløpte partier kan telles når journalen tillater det. Lagerregistrering godkjenner
         ikke produkter for salg.
       </p>
       <button type="button"
@@ -265,7 +269,7 @@ export default function AdminInventoryPanel() {
         {receiptSuccess && <p role="status">{receiptSuccess}</p>}
       </form>
       <form onSubmit={submitPhysicalCount} className="space-y-3 rounded border border-[#d5c9b9] p-4">
-        <h3 className="font-semibold">Korriger eksisterende vareparti</h3>
+        <h3 className="font-semibold">Tell eksisterende vareparti</h3>
         <p>Tell fysisk antall på lager, inkludert reserverte varer. En korreksjon lagres som en ny journalpost, ikke som overskriving.</p>
         <fieldset disabled={busy || loading || !!error} className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1">Produktvariant
@@ -277,22 +281,23 @@ export default function AdminInventoryPanel() {
           <label className="grid gap-1">Vareparti
             <select required disabled={lotLoading || !countVariant || !!lotFailed} value={countLotId} onChange={e => { setCountLotId(e.target.value); setPhysicalCount(''); setCountAttestation('') }} className="rounded border p-2">
               <option value="">{lotLoading ? 'Henter varepartier …' : 'Velg vareparti'}</option>
-              {currentLots.map(l => <option key={l.lotId} value={l.lotId} disabled={l.expired || !l.snapshot}>{l.lotNumber} · {l.warehouseName}{l.expired ? ' · utløpt' : !l.snapshot ? ' · avvik' : ''}</option>)}
+              {currentLots.map(l => <option key={l.lotId} value={l.lotId} disabled={minimumPhysicalCount(l) === null}>{l.lotNumber} · {l.warehouseName}{l.expired ? ' · utløpt' : !l.snapshot ? (minimumPhysicalCount(l) === 1 ? ' · første opptelling' : ' · avvik') : ''}</option>)}
             </select>
           </label>
           {lotFailed && <p role="alert" className="sm:col-span-2">Varepartier kunne ikke hentes. Oppdater lagerstatus.</p>}
           {countVariant && !lotLoading && !lotFailed && currentLots.length === 0 && <p>Ingen varepartier registrert.</p>}
-          {snapshot && selectedLot && !selectedLot.expired && <>
-            <p className="sm:col-span-2">Journal: {snapshot.onHand} på lager · {snapshot.reserved} reservert · {snapshot.availableQty} tilgjengelig</p>
+          {minimum !== null && selectedLot && <>
+            {firstCount && <p className="sm:col-span-2" role="status">Ingen tidligere lagerhistorikk. Registrer faktisk fysisk antall (minst én enhet). Ukjent lager er ikke null lager.</p>}
+            {snapshot && <p className="sm:col-span-2">Journal: {snapshot.onHand} på lager · {snapshot.reserved} reservert · {snapshot.availableQty} tilgjengelig</p>}
             <label className="grid gap-1">Fysisk opptalt antall
-              <input required type="number" min={snapshot.reserved} max={1000000} step={1} value={physicalCount} onChange={e => { setPhysicalCount(e.target.value); setCountAttestation('') }} className="rounded border p-2" />
+              <input required type="number" min={minimum} max={1000000} step={1} value={physicalCount} onChange={e => { setPhysicalCount(e.target.value); setCountAttestation('') }} className="rounded border p-2" />
             </label>
             <label className="flex items-start gap-2 sm:col-span-2">
               <input type="checkbox" required disabled={!validCount} checked={countAttestation === attestationKey} onChange={e => setCountAttestation(e.target.checked ? attestationKey : '')} />
-              Jeg har fysisk kontrollert antallet for dette varepartiet.
+              {firstCount ? 'Jeg bekrefter første fysiske opptelling av dette varepartiet.' : 'Jeg har fysisk kontrollert antallet for dette varepartiet.'}
             </label>
           </>}
-          <button type="submit" disabled={!validCount || busy || countAttestation !== attestationKey} className="rounded border border-[#786454] px-3 py-2 disabled:opacity-50">Lagre fysisk opptelling</button>
+          <button type="submit" disabled={!validCount || busy || countAttestation !== attestationKey} className="rounded border border-[#786454] px-3 py-2 disabled:opacity-50">{firstCount ? 'Lagre første opptelling' : 'Lagre fysisk opptelling'}</button>
         </fieldset>
         {countError && <p role="alert" className="text-red-900">{countError}</p>}
         {countMessage && <p role="status">{countMessage}</p>}

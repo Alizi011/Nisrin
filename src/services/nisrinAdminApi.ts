@@ -5,6 +5,9 @@ import { parseAdminOrderDrafts, type NisrinOrderDraftPage } from '@/services/nis
 import { isDraftVariantInput, isDraftVariantReceipt, type DraftVariantInput } from '@/services/nisrinDraftVariant'
 import { isDraftImageAcceptable, isPrivateMediaPath } from '@/services/nisrinImagePolicy'
 
+import { minimumPhysicalCount, validInitialCountHint, validLotSnapshot, validCountReceipt, type NisrinInventoryLot } from '@/services/nisrinStocktake'
+export type { NisrinInventoryLot, NisrinLotSnapshot } from '@/services/nisrinStocktake'
+
 const API_BASE = (import.meta.env.VITE_NISRIN_API_URL || 'https://api.nisrin.no').replace(/\/$/, '')
 
 export type NisrinUser = {
@@ -476,19 +479,6 @@ export async function getAdminOrderDrafts(before?: number): Promise<NisrinOrderD
 }
 
 
-export type NisrinLotSnapshot = { onHand: number; reserved: number; availableQty: number; movementId: number }
-export type NisrinInventoryLot = {
-  lotId: number; variantId: number; lotNumber: string; warehouseName: string
-  expiryDate: string | null; expired: boolean; snapshot: NisrinLotSnapshot | null
-}
-
-function validLotSnapshot(s: NisrinLotSnapshot | null): s is NisrinLotSnapshot {
-  return !!s && Number.isSafeInteger(s.movementId) && s.movementId > 0 &&
-    Number.isSafeInteger(s.onHand) && s.onHand >= 0 && s.onHand <= 1000000 &&
-    Number.isSafeInteger(s.reserved) && s.reserved >= 0 && s.reserved <= s.onHand &&
-    Number.isSafeInteger(s.availableQty) && s.availableQty === s.onHand - s.reserved
-}
-
 export async function getInventoryLots(variantId: number): Promise<NisrinInventoryLot[]> {
   if (!Number.isSafeInteger(variantId) || variantId < 1) throw new NisrinApiError('Ugyldig variant.', 422)
   const result = await request<{ lots: NisrinInventoryLot[] }>('/admin/inventory/lots/' + variantId)
@@ -498,7 +488,7 @@ export async function getInventoryLots(variantId: number): Promise<NisrinInvento
         l.variantId === variantId && typeof l.lotNumber === 'string' &&
         typeof l.warehouseName === 'string' && typeof l.expired === 'boolean' &&
         (l.expiryDate === null || (typeof l.expiryDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(l.expiryDate))) &&
-        (l.snapshot === null || validLotSnapshot(l.snapshot)))) {
+        (l.snapshot === null || validLotSnapshot(l.snapshot)) && validInitialCountHint(l))) {
     throw new NisrinApiError('Ugyldig varepartiliste fra serveren.', 502)
   }
   return result.lots
@@ -507,22 +497,21 @@ export async function getInventoryLots(variantId: number): Promise<NisrinInvento
 /** Absolute physical count against a server-issued revision, never a client stock delta. */
 export async function adjustInventoryLot(lot: NisrinInventoryLot, countedQuantity: number): Promise<boolean> {
   const s = lot.snapshot
-  if (lot.expired || !validLotSnapshot(s) || !Number.isSafeInteger(countedQuantity) ||
-      countedQuantity < s.reserved || countedQuantity > 1000000 ||
+  const minimum = minimumPhysicalCount(lot)
+  if (minimum === null || !Number.isSafeInteger(countedQuantity) ||
+      countedQuantity < minimum || countedQuantity > 1000000 ||
       !Number.isSafeInteger(lot.lotId) || lot.lotId < 1 ||
       !Number.isSafeInteger(lot.variantId) || lot.variantId < 1) {
     throw new NisrinApiError('Kontroller fysisk antall og reservasjoner.', 422)
   }
-  const { csrfToken } = await request<{ csrfToken: string }>('/auth/csrf')
-  const result = await request<{ lotId: number; changed: boolean; snapshot: NisrinLotSnapshot }>('/admin/inventory/adjustments', {
-    method: 'POST',
+  const csrfToken = await getOrderCsrfToken()
+  const result = await request<unknown>('/admin/inventory/adjustments', {
+    method: 'POST', redirect: 'error',
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
     body: JSON.stringify({ variantId: lot.variantId, lotId: lot.lotId,
-      expectedMovementId: s.movementId, expectedOnHand: s.onHand, countedQuantity }),
+      expectedMovementId: s === null ? null : s.movementId, expectedOnHand: s === null ? null : s.onHand, countedQuantity }),
   })
-  if (result.lotId !== lot.lotId || !validLotSnapshot(result.snapshot) ||
-      result.snapshot.onHand !== countedQuantity || result.changed !== (countedQuantity !== s.onHand) ||
-      (result.changed ? result.snapshot.movementId <= s.movementId : result.snapshot.movementId !== s.movementId)) {
+  if (!validCountReceipt(lot, countedQuantity, result)) {
     throw new NisrinApiError('Opptellingen ble ikke bekreftet. Kontroller journalen før nytt forsøk.', 502)
   }
   return result.changed
