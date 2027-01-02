@@ -8,9 +8,9 @@ export type LedgerReservation = {
   lotNumber: string
   warehouseCode: string
   quantity: number
-  status: 'held'
+  status: 'held' | 'released' | 'fulfilled'
   expiresAtDatabaseTime: string | null
-  deadlineStatus: 'current' | 'overdue' | 'missing'
+  deadlineStatus: 'current' | 'overdue' | 'missing' | 'not_applicable'
 }
 export type LedgerReservationPage = {
   reservations: LedgerReservation[]
@@ -35,9 +35,10 @@ function databaseTime(value: unknown): value is string {
     /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/.test(value)
 }
 
-export function parseLedgerReservations(value: unknown, afterId?: string): LedgerReservationPage {
+export function parseLedgerReservations(value: unknown, afterId?: string, orderItemId?: string): LedgerReservationPage {
   const invalid = () => new Error('Ugyldig reservasjonsoversikt fra NISRIN.')
-  if (afterId !== undefined && !validReservationCursor(afterId)) throw invalid()
+  if ((afterId !== undefined && !validReservationCursor(afterId)) ||
+      (orderItemId !== undefined && !validReservationCursor(orderItemId))) throw invalid()
   if (!record(value) || !Array.isArray(value.reservations) || value.reservations.length > 100) throw invalid()
   let previous = BigInt(afterId ?? '0')
   const reservations: LedgerReservation[] = value.reservations.map((row: unknown) => {
@@ -46,16 +47,23 @@ export function parseLedgerReservations(value: unknown, afterId?: string): Ledge
         !id(row.variantId) || !label(row.sku) || !label(row.lotNumber) ||
         !label(row.warehouseCode) || typeof row.quantity !== 'number' ||
         !Number.isSafeInteger(row.quantity) || row.quantity < 1 ||
-        row.status !== 'held' ||
-        (row.deadlineStatus !== 'current' && row.deadlineStatus !== 'overdue' && row.deadlineStatus !== 'missing') ||
-        (row.deadlineStatus === 'missing' ? row.expiresAtDatabaseTime !== null : !databaseTime(row.expiresAtDatabaseTime)) ||
+        (row.status !== 'held' && row.status !== 'released' && row.status !== 'fulfilled') ||
+        (row.deadlineStatus !== 'current' && row.deadlineStatus !== 'overdue' && row.deadlineStatus !== 'missing' && row.deadlineStatus !== 'not_applicable') ||
         BigInt(row.reservationId) <= previous) throw invalid()
+    // Default view must contain only held rows. History must match the exact
+    // requested item; never silently accept unrelated or misleading results.
+    if (orderItemId === undefined ? row.status !== 'held' : row.orderItemId !== orderItemId) throw invalid()
+    if (row.status === 'held') {
+      if (row.deadlineStatus === 'not_applicable' ||
+          (row.deadlineStatus === 'missing' ? row.expiresAtDatabaseTime !== null : !databaseTime(row.expiresAtDatabaseTime))) throw invalid()
+    } else if (row.deadlineStatus !== 'not_applicable' ||
+               (row.expiresAtDatabaseTime !== null && !databaseTime(row.expiresAtDatabaseTime))) throw invalid()
     previous = BigInt(row.reservationId)
     return {
       reservationId: row.reservationId, orderItemId: row.orderItemId,
       lotId: row.lotId, variantId: row.variantId, sku: row.sku,
       lotNumber: row.lotNumber, warehouseCode: row.warehouseCode, quantity: row.quantity,
-      status: 'held', expiresAtDatabaseTime: row.expiresAtDatabaseTime as string | null,
+      status: row.status, expiresAtDatabaseTime: row.expiresAtDatabaseTime as string | null,
       deadlineStatus: row.deadlineStatus,
     }
   })
