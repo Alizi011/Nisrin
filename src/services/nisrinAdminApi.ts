@@ -590,11 +590,17 @@ export async function getPrivateProductImage(id: number, signal: AbortSignal): P
 }
 
 /** Existing read-only staff endpoint; no mirror, mutation or payment claim. */
-export async function getLedgerReservations(afterId?: string, signal?: AbortSignal): Promise<LedgerReservationPage> {
+export async function getLedgerReservations(afterId?: string, signal?: AbortSignal, orderItemId?: string): Promise<LedgerReservationPage> {
   if (afterId !== undefined && !validReservationCursor(afterId)) {
     throw new NisrinApiError('Ugyldig reservasjonsmarkør.', 422)
   }
-  const query = afterId === undefined ? '' : '?afterId=' + encodeURIComponent(afterId)
+  if (orderItemId !== undefined && !validReservationCursor(orderItemId)) {
+    throw new NisrinApiError('Ugyldig ordrelinje-ID.', 422)
+  }
+  const params = new URLSearchParams()
+  if (afterId !== undefined) params.set('afterId', afterId)
+  if (orderItemId !== undefined) params.set('orderItemId', orderItemId)
+  const query = params.size ? '?' + params.toString() : ''
   const result = await request<unknown>('/admin/inventory/reservations' + query, { signal, redirect: 'error' })
-  return parseLedgerReservations(result, afterId)
+  return parseLedgerReservations(result, afterId, orderItemId)
 }
